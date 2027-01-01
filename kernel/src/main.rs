@@ -4,6 +4,7 @@
 
 mod gdt;
 mod interrupts;
+mod console;
 
 use bootloader_api::{entry_point, BootInfo};
 use core::panic::PanicInfo;
@@ -102,39 +103,27 @@ fn draw_text(
 }
 
 fn kernel_main(boot_info: &'static mut BootInfo) -> ! {
-    serial_write("[KERNEL] Hello World!\r\n");
+    serial_write("[KERNEL] Booting Spartan OS...\r\n");
 
     if let Some(framebuffer) = boot_info.framebuffer.as_mut() {
-        let info = framebuffer.info();
-        let bpp = info.bytes_per_pixel;
-        let stride = info.stride;
-        let width = info.width;
-        let height = info.height;
-        let buf = framebuffer.buffer_mut();
-
-        for y in 0..64.min(height) {
-            for x in 0..width {
-                let idx = (y * stride + x) * bpp;
-                if idx + 2 < buf.len() {
-                    buf[idx] = 0x80;
-                    buf[idx + 1] = 0x20;
-                    buf[idx + 2] = 0x10;
-                }
-            }
-        }
-
-        draw_text(buf, width, height, stride, bpp, 24, 16, 4, "Hello World!", (255, 255, 255));
+        console::init(framebuffer);
     }
+
+    println!("========================================");
+    println!("       Spartan OS v0.1 (x86_64)         ");
+    println!("========================================");
 
     gdt::init();
     interrupts::init();
-    serial_write("[KERNEL] GDT & IDT loaded\r\n");
+    println!("[OK] GDT, TSS & IDT loaded");
 
     x86_64::instructions::interrupts::int3();
-    serial_write("[KERNEL] Returned from breakpoint!\r\n");
+    println!("[OK] Breakpoint test passed");
 
     x86_64::instructions::interrupts::enable();
-    serial_write("[KERNEL] Hardware interrupts enabled!\r\n");
+    println!("[OK] Hardware interrupts enabled");
+    println!("\nType anything below:");
+    print!("> ");
 
     loop {
         unsafe {

@@ -3,9 +3,11 @@ use pic8259::ChainedPics;
 use spin::{Lazy, Mutex};
 use x86_64::instructions::port::Port;
 use x86_64::structures::idt::{InterruptDescriptorTable, InterruptStackFrame, PageFaultErrorCode};
+use core::sync::atomic::{AtomicU64, Ordering};
 
 pub const PIC_1_OFFSET: u8 = 32;
 pub const PIC_2_OFFSET: u8 = PIC_1_OFFSET + 8;
+pub static TICKS: AtomicU64 = AtomicU64::new(0);
 
 pub static PICS: Mutex<ChainedPics> =
     Mutex::new(unsafe { ChainedPics::new(PIC_1_OFFSET, PIC_2_OFFSET) });
@@ -51,7 +53,7 @@ pub fn init() {
 }
 
 extern "x86-interrupt" fn timer_interrupt_handler(_stack_frame: InterruptStackFrame) {
-    serial_write(".");
+    TICKS.fetch_add(1, Ordering::Relaxed);
 
     unsafe {
         PICS.lock()
@@ -60,12 +62,12 @@ extern "x86-interrupt" fn timer_interrupt_handler(_stack_frame: InterruptStackFr
 }
 
 extern "x86-interrupt" fn keyboard_interrupt_handler(_stack_frame: InterruptStackFrame) {
-
     let mut port = Port::new(0x60);
     let scancode: u8 = unsafe { port.read() };
 
     if let Some(ch) = scancode_to_ascii(scancode) {
         serial_write_byte(ch);
+        crate::console::write_byte(ch);
     }
 
     unsafe {
@@ -89,6 +91,7 @@ fn scancode_to_ascii(scancode: u8) -> Option<u8> {
         0x30 => Some(b'b'), 0x31 => Some(b'n'), 0x32 => Some(b'm'),
         0x39 => Some(b' '),
         0x1C => Some(b'\n'),
+        0x0E => Some(0x08),
         _ => None,
     }
 }
