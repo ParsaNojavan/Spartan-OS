@@ -1,11 +1,13 @@
 #![no_std]
 #![no_main]
 #![feature(abi_x86_interrupt)]
+extern crate alloc;
 
 mod gdt;
 mod interrupts;
 mod console;
 mod memory;
+mod allocator;
 
 use bootloader_api::config::{BootloaderConfig, Mapping};
 use bootloader_api::{entry_point, BootInfo};
@@ -141,12 +143,20 @@ fn kernel_main(boot_info: &'static mut BootInfo) -> ! {
             .expect("physical_memory_offset not provided by bootloader"),
     );
 
-    let usable_mb = memory::usable_memory_bytes(&boot_info.memory_regions) / (1024 * 1024);
-    println!("[OK] Usable RAM: {} MiB", usable_mb);
-
-    let _mapper = unsafe { memory::init(phys_mem_offset) };
+    let mut mapper = unsafe { memory::init(phys_mem_offset) };
     let mut frame_allocator =
         unsafe { memory::BootInfoFrameAllocator::init(&boot_info.memory_regions) };
+
+    allocator::init_heap(&mut mapper, &mut frame_allocator)
+        .expect("heap initialization failed");
+
+    let heap_val = alloc::boxed::Box::new(42);
+    let mut vec = alloc::vec::Vec::new();
+    for i in 0..5 {
+        vec.push(i);
+    }
+    let msg = alloc::string::String::from("Heap is alive!");
+    println!("[OK] {} (box={}, vec={:?})", msg, heap_val, vec);
 
     if let Some(frame) = frame_allocator.allocate_frame() {
         println!(
