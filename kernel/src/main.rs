@@ -27,6 +27,12 @@ pub(crate) fn serial_write(s: &str) {
     }
 }
 
+pub(crate) fn serial_write_byte(b: u8) {
+    unsafe {
+        outb(0x3F8, b);
+    }
+}
+
 pub(crate) fn serial_write_hex_u64(val: u64) {
     const HEX: &[u8; 16] = b"0123456789abcdef";
     serial_write("0x");
@@ -126,6 +132,9 @@ fn kernel_main(boot_info: &'static mut BootInfo) -> ! {
 
     x86_64::instructions::interrupts::int3();
     serial_write("[KERNEL] Returned from breakpoint!\r\n");
+
+    x86_64::instructions::interrupts::enable();
+    serial_write("[KERNEL] Hardware interrupts enabled!\r\n");
 
     loop {
         unsafe {
