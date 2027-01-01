@@ -4,6 +4,13 @@ use x86_64::structures::paging::{
     FrameAllocator, OffsetPageTable, PageTable, PhysFrame, Size4KiB,
 };
 use x86_64::{PhysAddr, VirtAddr};
+use core::sync::atomic::{AtomicU64, Ordering};
+
+static USABLE_RAM_BYTES: AtomicU64 = AtomicU64::new(0);
+
+pub fn total_usable_ram() -> u64 {
+    USABLE_RAM_BYTES.load(Ordering::Relaxed)
+}
 
 pub unsafe fn init(physical_memory_offset: VirtAddr) -> OffsetPageTable<'static> {
     let level_4_table = active_level_4_table(physical_memory_offset);
@@ -34,6 +41,7 @@ pub struct BootInfoFrameAllocator {
 
 impl BootInfoFrameAllocator {
     pub unsafe fn init(memory_regions: &'static MemoryRegions) -> Self {
+        USABLE_RAM_BYTES.store(usable_memory_bytes(memory_regions), Ordering::Relaxed);
         Self {
             memory_regions,
             next: 0,

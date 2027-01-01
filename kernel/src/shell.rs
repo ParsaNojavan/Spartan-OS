@@ -4,6 +4,7 @@ use alloc::vec::Vec;
 use core::sync::atomic::Ordering;
 use spin::Mutex;
 use x86_64::instructions::interrupts;
+use x86_64::instructions::port::Port;
 
 use crate::{console, print, println};
 
@@ -63,6 +64,9 @@ impl Shell {
                 println!("  write <file> <text> - Write text to a file");
                 println!("  cat <file>          - Read a file");
                 println!("  rm <file>           - Delete a file");
+                println!("  meminfo             - Show RAM & Heap usage");
+                println!("  reboot              - Reboot the system");
+                println!("  shutdown            - Power off (QEMU/ACPI)");
             }
             "clear" => {
                 console::clear();
@@ -125,6 +129,40 @@ impl Shell {
                     }
                 } else {
                     println!("Usage: rm <filename>");
+                }
+            }
+            "meminfo" => {
+                let ram_bytes = crate::memory::total_usable_ram();
+                let ram_mib = ram_bytes / (1024 * 1024);
+                let (heap_used, heap_free) = crate::allocator::heap_stats();
+                let heap_total = crate::allocator::HEAP_SIZE;
+
+                println!("Memory Info:");
+                println!("  Usable RAM : {} MiB ({} bytes)", ram_mib, ram_bytes);
+                println!("  Heap Total : {} KiB ({} bytes)", heap_total / 1024, heap_total);
+                println!("  Heap Used  : {} bytes", heap_used);
+                println!("  Heap Free  : {} bytes", heap_free);
+            }
+            "reboot" => {
+                println!("Rebooting Spartan OS...");
+                unsafe {
+                    let mut port: Port<u8> = Port::new(0x64);
+                    port.write(0xFE);
+                }
+            }
+            "shutdown" => {
+                println!("Shutting down Spartan OS...");
+                unsafe {
+                    let mut port: Port<u16> = Port::new(0x604);
+                    port.write(0x2000);
+                    let mut legacy_port: Port<u16> = Port::new(0xB004);
+                    legacy_port.write(0x2000);
+                }
+                println!("ACPI shutdown failed. System halted.");
+                loop {
+                    unsafe {
+                        core::arch::asm!("hlt", options(nomem, nostack));
+                    }
                 }
             }
             cmd => {
