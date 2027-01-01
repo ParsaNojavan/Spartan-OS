@@ -168,6 +168,14 @@ pub fn write_byte(b: u8) {
     });
 }
 
+pub fn clear() {
+    interrupts::without_interrupts(|| {
+        if let Some(console) = CONSOLE.lock().as_mut() {
+            console.clear();
+        }
+    });
+}
+
 pub fn _print(args: fmt::Arguments) {
     use fmt::Write;
     interrupts::without_interrupts(|| {

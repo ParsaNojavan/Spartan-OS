@@ -8,6 +8,7 @@ mod interrupts;
 mod console;
 mod memory;
 mod allocator;
+mod shell;
 
 use bootloader_api::config::{BootloaderConfig, Mapping};
 use bootloader_api::{entry_point, BootInfo};
@@ -164,8 +165,7 @@ fn kernel_main(boot_info: &'static mut BootInfo) -> ! {
             frame.start_address().as_u64()
         );
     }
-    println!("\nType anything below:");
-    print!("> ");
+    shell::init();
 
     loop {
         unsafe {
