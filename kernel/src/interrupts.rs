@@ -3,7 +3,7 @@ use pic8259::ChainedPics;
 use spin::{Lazy, Mutex};
 use x86_64::instructions::port::Port;
 use x86_64::structures::idt::{InterruptDescriptorTable, InterruptStackFrame, PageFaultErrorCode};
-use core::sync::atomic::{AtomicU64, Ordering};
+use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 pub const PIC_1_OFFSET: u8 = 32;
 pub const PIC_2_OFFSET: u8 = PIC_1_OFFSET + 8;
@@ -11,6 +11,8 @@ pub static TICKS: AtomicU64 = AtomicU64::new(0);
 
 pub static PICS: Mutex<ChainedPics> =
     Mutex::new(unsafe { ChainedPics::new(PIC_1_OFFSET, PIC_2_OFFSET) });
+
+static SHIFT_PRESSED: AtomicBool = AtomicBool::new(false);
 
 #[derive(Debug, Clone, Copy)]
 #[repr(u8)]
@@ -65,9 +67,16 @@ extern "x86-interrupt" fn keyboard_interrupt_handler(_stack_frame: InterruptStac
     let mut port = Port::new(0x60);
     let scancode: u8 = unsafe { port.read() };
 
-    if let Some(ch) = scancode_to_ascii(scancode) {
-        serial_write_byte(ch);
-        crate::shell::handle_key(ch);
+    match scancode {
+        0x2A | 0x36 => SHIFT_PRESSED.store(true, Ordering::Relaxed),
+        0xAA | 0xB6 => SHIFT_PRESSED.store(false, Ordering::Relaxed),
+        _ => {
+            let shift = SHIFT_PRESSED.load(Ordering::Relaxed);
+            if let Some(ch) = scancode_to_ascii(scancode, shift) {
+                serial_write_byte(ch);
+                crate::shell::handle_key(ch);
+            }
+        }
     }
 
     unsafe {
@@ -76,27 +85,56 @@ extern "x86-interrupt" fn keyboard_interrupt_handler(_stack_frame: InterruptStac
     }
 }
 
-fn scancode_to_ascii(scancode: u8) -> Option<u8> {
-    match scancode {
-        0x02 => Some(b'1'), 0x03 => Some(b'2'), 0x04 => Some(b'3'), 0x05 => Some(b'4'),
-        0x06 => Some(b'5'), 0x07 => Some(b'6'), 0x08 => Some(b'7'), 0x09 => Some(b'8'),
-        0x0A => Some(b'9'), 0x0B => Some(b'0'),
-        0x10 => Some(b'q'), 0x11 => Some(b'w'), 0x12 => Some(b'e'), 0x13 => Some(b'r'),
-        0x14 => Some(b't'), 0x15 => Some(b'y'), 0x16 => Some(b'u'), 0x17 => Some(b'i'),
-        0x18 => Some(b'o'), 0x19 => Some(b'p'),
-        0x1E => Some(b'a'), 0x1F => Some(b's'), 0x20 => Some(b'd'), 0x21 => Some(b'f'),
-        0x22 => Some(b'g'), 0x23 => Some(b'h'), 0x24 => Some(b'j'), 0x25 => Some(b'k'),
-        0x26 => Some(b'l'),
-        0x2C => Some(b'z'), 0x2D => Some(b'x'), 0x2E => Some(b'c'), 0x2F => Some(b'v'),
-        0x30 => Some(b'b'), 0x31 => Some(b'n'), 0x32 => Some(b'm'),
-        0x39 => Some(b' '),
-        0x1C => Some(b'\n'),
-        0x0E => Some(0x08),
-        0x34 => Some(b'.'),
-        0x0C => Some(b'-'),
-        0x35 => Some(b'/'),
-        _ => None,
-    }
+fn scancode_to_ascii(scancode: u8, shift: bool) -> Option<u8> {
+    let ch = match scancode {
+        0x02 => if shift { b'!' } else { b'1' },
+        0x03 => if shift { b'@' } else { b'2' },
+        0x04 => if shift { b'#' } else { b'3' },
+        0x05 => if shift { b'$' } else { b'4' },
+        0x06 => if shift { b'%' } else { b'5' },
+        0x07 => if shift { b'^' } else { b'6' },
+        0x08 => if shift { b'&' } else { b'7' },
+        0x09 => if shift { b'*' } else { b'8' },
+        0x0A => if shift { b'(' } else { b'9' },
+        0x0B => if shift { b')' } else { b'0' },
+        0x0C => if shift { b'_' } else { b'-' },
+        0x0D => if shift { b'+' } else { b'=' },
+        0x10 => if shift { b'Q' } else { b'q' },
+        0x11 => if shift { b'W' } else { b'w' },
+        0x12 => if shift { b'E' } else { b'e' },
+        0x13 => if shift { b'R' } else { b'r' },
+        0x14 => if shift { b'T' } else { b't' },
+        0x15 => if shift { b'Y' } else { b'y' },
+        0x16 => if shift { b'U' } else { b'u' },
+        0x17 => if shift { b'I' } else { b'i' },
+        0x18 => if shift { b'O' } else { b'o' },
+        0x19 => if shift { b'P' } else { b'p' },
+        0x1E => if shift { b'A' } else { b'a' },
+        0x1F => if shift { b'S' } else { b's' },
+        0x20 => if shift { b'D' } else { b'd' },
+        0x21 => if shift { b'F' } else { b'f' },
+        0x22 => if shift { b'G' } else { b'g' },
+        0x23 => if shift { b'H' } else { b'h' },
+        0x24 => if shift { b'J' } else { b'j' },
+        0x25 => if shift { b'K' } else { b'k' },
+        0x26 => if shift { b'L' } else { b'l' },
+        0x27 => if shift { b':' } else { b';' },
+        0x2C => if shift { b'Z' } else { b'z' },
+        0x2D => if shift { b'X' } else { b'x' },
+        0x2E => if shift { b'C' } else { b'c' },
+        0x2F => if shift { b'V' } else { b'v' },
+        0x30 => if shift { b'B' } else { b'b' },
+        0x31 => if shift { b'N' } else { b'n' },
+        0x32 => if shift { b'M' } else { b'm' },
+        0x33 => if shift { b'<' } else { b',' },
+        0x34 => if shift { b'>' } else { b'.' },
+        0x35 => if shift { b'?' } else { b'/' },
+        0x39 => b' ',
+        0x1C => b'\n',
+        0x0E => 0x08,
+        _ => return None,
+    };
+    Some(ch)
 }
 
 extern "x86-interrupt" fn breakpoint_handler(stack_frame: InterruptStackFrame) {

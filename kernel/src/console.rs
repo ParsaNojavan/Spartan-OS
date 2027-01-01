@@ -111,8 +111,7 @@ impl Console {
         if self.row + 1 < self.max_rows {
             self.row += 1;
         } else {
-
-            self.clear();
+            self.scroll_up();
         }
     }
 
@@ -141,6 +140,42 @@ impl Console {
     pub fn write_str_raw(&mut self, s: &str) {
         for &b in s.as_bytes() {
             self.write_byte(b);
+        }
+    }
+
+
+fn scroll_up(&mut self) {
+        let info = self.fb.info();
+        let bpp = info.bytes_per_pixel;
+        let stride = info.stride;
+        let width = info.width;
+        let height = info.height;
+        let buf = self.fb.buffer_mut();
+
+        let row_bytes = stride * bpp;
+        let copy_height = self.max_rows.saturating_sub(1) * CHAR_H;
+
+        let src_start = (PADDING + CHAR_H) * row_bytes;
+        let src_end = (PADDING + CHAR_H + copy_height) * row_bytes;
+        let dst_start = PADDING * row_bytes;
+
+        if src_end <= buf.len() {
+            buf.copy_within(src_start..src_end, dst_start);
+        }
+
+        let (r, g, b) = BG_COLOR;
+        let clear_start_y = PADDING + copy_height;
+        let clear_end_y = (clear_start_y + CHAR_H).min(height);
+
+        for y in clear_start_y..clear_end_y {
+            for x in 0..width {
+                let idx = (y * stride + x) * bpp;
+                if idx + 2 < buf.len() {
+                    buf[idx] = b;
+                    buf[idx + 1] = g;
+                    buf[idx + 2] = r;
+                }
+            }
         }
     }
 }
