@@ -67,7 +67,7 @@ extern "x86-interrupt" fn keyboard_interrupt_handler(_stack_frame: InterruptStac
 
     if let Some(ch) = scancode_to_ascii(scancode) {
         serial_write_byte(ch);
-        crate::console::write_byte(ch);
+        crate::shell::handle_key(ch);
     }
 
     unsafe {
@@ -92,6 +92,9 @@ fn scancode_to_ascii(scancode: u8) -> Option<u8> {
         0x39 => Some(b' '),
         0x1C => Some(b'\n'),
         0x0E => Some(0x08),
+        0x34 => Some(b'.'),
+        0x0C => Some(b'-'),
+        0x35 => Some(b'/'),
         _ => None,
     }
 }
