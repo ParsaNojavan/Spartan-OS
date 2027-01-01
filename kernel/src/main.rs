@@ -5,11 +5,19 @@
 mod gdt;
 mod interrupts;
 mod console;
+mod memory;
 
+use bootloader_api::config::{BootloaderConfig, Mapping};
 use bootloader_api::{entry_point, BootInfo};
 use core::panic::PanicInfo;
 
-entry_point!(kernel_main);
+pub static BOOTLOADER_CONFIG: BootloaderConfig = {
+    let mut config = BootloaderConfig::new_default();
+    config.mappings.physical_memory = Some(Mapping::Dynamic);
+    config
+};
+
+entry_point!(kernel_main, config = &BOOTLOADER_CONFIG);
 
 unsafe fn outb(port: u16, val: u8) {
     core::arch::asm!(
@@ -122,6 +130,30 @@ fn kernel_main(boot_info: &'static mut BootInfo) -> ! {
 
     x86_64::instructions::interrupts::enable();
     println!("[OK] Hardware interrupts enabled");
+
+    use x86_64::structures::paging::FrameAllocator;
+    use x86_64::VirtAddr;
+
+    let phys_mem_offset = VirtAddr::new(
+        boot_info
+            .physical_memory_offset
+            .into_option()
+            .expect("physical_memory_offset not provided by bootloader"),
+    );
+
+    let usable_mb = memory::usable_memory_bytes(&boot_info.memory_regions) / (1024 * 1024);
+    println!("[OK] Usable RAM: {} MiB", usable_mb);
+
+    let _mapper = unsafe { memory::init(phys_mem_offset) };
+    let mut frame_allocator =
+        unsafe { memory::BootInfoFrameAllocator::init(&boot_info.memory_regions) };
+
+    if let Some(frame) = frame_allocator.allocate_frame() {
+        println!(
+            "[OK] Paging & FrameAllocator ready (first frame: {:#x})",
+            frame.start_address().as_u64()
+        );
+    }
     println!("\nType anything below:");
     print!("> ");
 
